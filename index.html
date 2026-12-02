@@ -99,6 +99,14 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none}
 .selbar .sw button:hover{border-color:var(--surface)}
 .menu button.danger-m{color:var(--st-blocked)}
 .menu button.danger-m.armed{background:var(--st-blocked);color:#fff}
+.sts{display:flex;flex-wrap:wrap;gap:6px}
+.sts i{flex:none;width:10px;height:10px;border-radius:3px;background:var(--stc)}
+.selbar .sts{flex-basis:100%;padding:4px 0 2px}
+.selbar .sts button{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;font-size:12px}
+.selbar .sts button[aria-pressed="true"]{background:color-mix(in srgb,var(--surface) 34%,transparent);font-weight:600}
+.menu .sts{gap:4px;padding:2px 8px 8px;max-width:280px}
+.menu .sts button{justify-content:flex-start;align-items:center;gap:6px;padding:4px 8px;font-size:12px;border:1px solid var(--line)}
+.menu .sts button[aria-pressed="true"]{border-color:var(--accent);font-weight:600}
 .cal .c{position:absolute;display:flex;align-items:center;font-family:var(--f-mono);white-space:nowrap;overflow:hidden;border-left:1px solid var(--line-2)}
 .cal .top-c{top:26px;height:26px;border-top:1px solid var(--line-2);padding-left:8px;font-size:12px;font-weight:500;color:var(--ink);font-family:var(--f-body)}
 .cal .bot-c{top:52px;height:26px;justify-content:center;font-size:11px;color:var(--muted);border-top:1px solid var(--line-2)}
@@ -131,6 +139,12 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none}
 .stb{flex:none;font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px;white-space:nowrap;border:1px solid var(--line);color:var(--muted);background:var(--surface-2)}
 .stb.ok{color:var(--st-done);border-color:color-mix(in srgb,var(--st-done) 45%,transparent);background:color-mix(in srgb,var(--st-done) 12%,transparent)}
 .name:hover{color:var(--accent)}
+.cf{flex:none;font:600 10.5px/1 var(--f-mono);padding:3px 6px;border-radius:999px;border:1px solid;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cf-hi{color:var(--st-done);border-color:color-mix(in srgb,var(--st-done) 45%,transparent);background:color-mix(in srgb,var(--st-done) 12%,transparent)}
+.cf-mid{color:var(--st-review);border-color:color-mix(in srgb,var(--st-review) 50%,transparent);background:color-mix(in srgb,var(--st-review) 12%,transparent)}
+.cf-lo{color:var(--st-blocked);border-color:color-mix(in srgb,var(--st-blocked) 45%,transparent);background:color-mix(in srgb,var(--st-blocked) 12%,transparent)}
+.legend .cf{margin-left:2px}
+#ed-conf[data-set="0"]{opacity:.45}
 .dates{flex:none;font-family:var(--f-mono);font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 .own{flex:none;font-size:11px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--line-2);color:var(--muted);font-weight:600}
 .add{flex:none;width:24px;height:24px;border:1px dashed var(--line);border-radius:6px;background:none;color:var(--muted);padding:0;line-height:1;font-size:16px;opacity:0;transition:opacity .12s}
@@ -266,7 +280,8 @@ body.ro .bar,body.ro .msf,body.ro .ms-row{cursor:pointer}
       <button type="button" data-zoom="1" aria-label="Увеличить масштаб" title="Увеличить">+</button>
     </div>
     <button type="button" class="btn" id="b-today">Сегодня</button>
-    <button type="button" class="btn" id="b-fold">Свернуть всё</button>
+    <button type="button" class="btn" id="b-collapse" title="Свернуть все папки, эпики и стори">Свернуть всё</button>
+    <button type="button" class="btn" id="b-expand" title="Развернуть все уровни">Развернуть всё</button>
     <button type="button" class="btn" id="b-export">Экспорт</button>
     <button type="button" class="btn ro-hide" id="b-import">Импорт</button>
     <input type="file" id="f-import" accept="application/json,.json" hidden>
@@ -295,6 +310,9 @@ const STATUSES = [
 ];
 const KIND = {folder:"Папка", epic:"Эпик", story:"Стори", task:"Задача"};
 const TOP = t => t==="epic" || t==="folder";
+// confidence score: how much we believe an epic / folder will land as planned (0–100, empty = not set)
+const confVal = it => (it && it.confidence!=="" && it.confidence!=null && isFinite(+it.confidence)) ? Math.max(0, Math.min(100, Math.round(+it.confidence))) : null;
+const cfClass = v => v>=70 ? "cf-hi" : v>=40 ? "cf-mid" : "cf-lo";
 const COLORS = [["teal","Бирюзовый"],["blue","Синий"],["violet","Фиолетовый"],["pink","Розовый"],["red","Красный"],["orange","Оранжевый"],["amber","Жёлтый"],["green","Зелёный"],["slate","Серый"]];
 const colorOk = c => COLORS.some(x=>x[0]===c);
 // own colour, else the nearest ancestor's (epic/folder colour flows down to stories, stages, tasks)
@@ -311,13 +329,15 @@ const MONTHS_S = ["янв","фев","мар","апр","май","июн","июл"
 const MAIN = "main", MAIN_TITLE = "Роадмап Рососмотра";
 const SHARE_URL = "https://claude.ai/artifact/YWGdv6k8fNCBeKVHpqHyQF";
 const PAGES_URL = "https://zlobniyhren.github.io/zlobniyhren-MagicGantt/";
-const S = {rm:MAIN, rms:new Map(), rcol:null, db:null, unsub:[], rmNew:new Set(), loading:true, ro:false, defaultRm:MAIN, sbColor:false, ms:new Map(), mcol:null, sel:new Set(), clip:[], lastPick:null, items:new Map(), scale:"week", dw:14, leftW:null, collapsed:new Set(), col:null, mode:"loading", drag:null, pending:false, range:null, scrolledToday:false, editId:null, draft:null, downloads:null};
+const S = {rm:MAIN, rms:new Map(), rcol:null, db:null, unsub:[], rmNew:new Set(), loading:true, ro:false, defaultRm:MAIN, sbColor:false, sbStatus:false, ms:new Map(), mcol:null, sel:new Set(), clip:[], lastPick:null, items:new Map(), scale:"week", dw:14, leftW:null, open:new Set(), col:null, mode:"loading", drag:null, pending:false, range:null, scrolledToday:false, editId:null, draft:null, downloads:null};
 
 const $ = id => document.getElementById(id);
 const scroller = $("scroller"), board = $("board");
 
 function ls(k, v){ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k, v); }catch(e){ return null; } }
-try{ const c = JSON.parse(ls("gantt.collapsed")||"[]"); c.forEach(x=>S.collapsed.add(x)); }catch(e){}
+// everything starts collapsed; only rows the viewer opened are remembered
+try{ const c = JSON.parse(ls("gantt.open")||"[]"); c.forEach(x=>S.open.add(x)); }catch(e){}
+function saveOpen(){ ls("gantt.open", JSON.stringify([...S.open])); }
 const sc = ls("gantt.scale"); if(sc && SCALES[sc]) S.scale = sc;
 S.dw = SCALES[S.scale]; { const z = parseFloat(ls("gantt.dw")); if(z>=1.5 && z<=80) S.dw = z; }
 { const lw = parseFloat(ls("gantt.leftw")); if(lw>=140 && lw<=1200) { S.leftW = lw; document.documentElement.style.setProperty("--left-w", lw+"px"); } }
@@ -328,6 +348,8 @@ const ds = n => new Date(n*DAY).toISOString().slice(0,10);
 const todayN = () => { const t = new Date(); return Math.round(Date.UTC(t.getFullYear(),t.getMonth(),t.getDate())/DAY); };
 const dow = n => (new Date(n*DAY).getUTCDay()+6)%7; // 0 = Mon
 const short = n => { const d = new Date(n*DAY); return String(d.getUTCDate()).padStart(2,"0")+"."+String(d.getUTCMonth()+1).padStart(2,"0"); };
+const WD = ["пн","вт","ср","чт","пт","сб","вс"];
+const shortW = n => short(n)+" "+WD[dow(n)];
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : "i"+Date.now().toString(36)+Math.random().toString(36).slice(2,8));
 const isoWeek = n => { const d = new Date(n*DAY); const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()+3-((d.getUTCDay()+6)%7))); const w1 = new Date(Date.UTC(t.getUTCFullYear(),0,4)); return 1+Math.round(((t-w1)/DAY - 3 + ((w1.getUTCDay()+6)%7))/7); };
 const initials = s => String(s||"").trim().split(/\s+/).slice(0,2).map(w=>w[0]||"").join("").toUpperCase();
@@ -350,7 +372,7 @@ function span(it){
 function descendants(id){ const out = []; (function walk(p){ kids(p).forEach(c=>{ out.push(c); walk(c.id); }); })(id); return out; }
 function flatten(){
   const rows = [];
-  (function walk(pid, depth){ kids(pid).forEach(it=>{ rows.push({it, depth}); if(!S.collapsed.has(it.id)) walk(it.id, depth+1); }); })(null, 0);
+  (function walk(pid, depth){ kids(pid).forEach(it=>{ rows.push({it, depth}); if(S.open.has(it.id)) walk(it.id, depth+1); }); })(null, 0);
   return rows;
 }
 
@@ -366,7 +388,8 @@ function computeRange(){
 
 function renderLegend(){
   $("legend").innerHTML = STATUSES.map(([k,l])=>`<span><i style="background:var(--st-${k})"></i>${l}</span>`).join("")
-    + `<span><i style="background:var(--sum);height:5px"></i>Сводная полоса: сроки по вложенным</span>`;
+    + `<span><i style="background:var(--sum);height:5px"></i>Сводная полоса: сроки по вложенным</span>`
+    + `<span>Уверенность:<b class="cf cf-hi">≥70%</b><b class="cf cf-mid">40–65%</b><b class="cf cf-lo">&lt;40%</b></span>`;
 }
 
 function render(){
@@ -419,7 +442,7 @@ function render(){
     body = `<div class="empty"><h2>План пока пуст</h2><p>Начните с эпика. Внутри эпика добавляйте юзер-стори, внутри стори — задачи. Полосы на таймлайне двигаются мышью, края растягивают сроки.</p><button type="button" class="btn primary" data-act="new-epic">+ Первый эпик</button></div>`;
   } else {
     rows.forEach(({it, depth})=>{
-      const sp = span(it), k = hasKids(it.id), open = !S.collapsed.has(it.id);
+      const sp = span(it), k = hasKids(it.id), open = S.open.has(it.id);
       const st = STATUSES.some(s=>s[0]===it.status) ? it.status : "backlog";
       const left = x(sp.s), w = Math.max(6, (sp.e-sp.s+1)*dw);
       const pad = 8 + depth*18;
@@ -427,13 +450,15 @@ function render(){
       const addL = it.type==="folder" ? "эпик" : it.type==="epic" ? "стори или этап" : "задачу";
       const ec = effColor(it);
       const stb = (it.type==="story" && it.label==="stage") ? (st==="notneeded" ? `<span class="stb" title="Этап не требуется">Не требуется</span>` : (st==="done" || (sp.derived && sp.p>=100)) ? `<span class="stb ok" title="Этап готов">Готов</span>` : `<span class="stb" title="Этап не готов">Не готов</span>`) : "";
+      const cfv = TOP(it.type) ? confVal(it) : null;
+      const cf = cfv==null ? "" : `<span class="cf ${cfClass(cfv)}" title="Уверенность ${cfv}%: насколько верим, что всё получится">${cfv}%</span>`;
       const add = CHILD[it.type] ? `<button type="button" class="add" data-act="add" title="Добавить ${addL}" aria-label="Добавить ${addL}">+</button>` : "";
       const own = it.owner ? `<span class="own" title="${esc(it.owner)}">${esc(initials(it.owner))}</span>` : "";
       const bar = sp.derived
         ? `<div class="bar sum t-${it.type}${ec?" c-"+ec:""}${S.sel.has(it.id)?" grp":""}" data-id="${it.id}" style="left:${left}px;width:${w}px" title="${esc(it.title)} · ${short(sp.s)}–${short(sp.e)} · ${sp.p}%"><i class="pg${sp.p>=100?" full":""}" style="width:${sp.p}%"></i></div>`
         : `<div class="bar leaf t-${it.type} st-${st}${ec?" c-"+ec:""}${S.sel.has(it.id)?" grp":""}" data-id="${it.id}" style="left:${left}px;width:${w}px" title="${esc(it.title)} · ${short(sp.s)}–${short(sp.e)} · ${sp.p}%"><i class="pg${sp.p>=100?" full":""}" style="width:${sp.p}%"></i><span class="h l"></span><span class="h r"></span></div>`;
       body += `<div class="row t-${it.type} k-${kindKey(it)}${st==="notneeded"?" nn":""}${S.editId===it.id?" sel":""}${S.sel.has(it.id)?" picked":""}${S.clip.includes(it.id)?" clip":""}" data-id="${it.id}">
-        <div class="cl" style="padding-left:${pad}px">${caret}${TOP(it.type)?"":`<button type="button" class="pick" data-act="pick" aria-pressed="${S.sel.has(it.id)}" aria-label="Выбрать" title="Выбрать (Shift — диапазон). Правый клик — меню"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 5.2 4.1 7.3 8 2.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}<span class="kind">${esc(kindOf(it))}</span><button type="button" class="name" data-act="edit" title="${esc(it.title)}">${esc(it.title||"Без названия")}</button>${stb}<span class="dates">${short(sp.s)}–${short(sp.e)}</span>${own}${add}</div>
+        <div class="cl" style="padding-left:${pad}px">${caret}${TOP(it.type)?"":`<button type="button" class="pick" data-act="pick" aria-pressed="${S.sel.has(it.id)}" aria-label="Выбрать" title="Выбрать (Shift — диапазон). Правый клик — меню"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 5.2 4.1 7.3 8 2.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}<span class="kind">${esc(kindOf(it))}</span><button type="button" class="name" data-act="edit" title="${esc(it.title)}">${esc(it.title||"Без названия")}</button>${stb}${cf}<span class="dates">${short(sp.s)}–${short(sp.e)}</span>${own}${add}</div>
         <div class="ct" style="width:${W}px">${bar}<span class="bl" style="left:${left+w}px">${esc(it.title)}</span></div></div>`;
     });
   }
@@ -453,8 +478,8 @@ function scrollToToday(smooth){
 }
 
 /* ---------- persistence ---------- */
-const FIELDS = ["type","label","color","parent","title","start","end","owner","status","progress","link","notes","order"];
-function clean(it){ const o = {}; FIELDS.forEach(f=>{ o[f] = it[f]===undefined ? (f==="parent"?null:"") : it[f]; }); o.progress = +o.progress||0; o.order = +o.order||0; return o; }
+const FIELDS = ["type","label","color","parent","title","start","end","owner","status","progress","link","notes","order","confidence"];
+function clean(it){ const o = {}; FIELDS.forEach(f=>{ o[f] = it[f]===undefined ? (f==="parent"?null:"") : it[f]; }); o.progress = +o.progress||0; o.order = +o.order||0; { const c = confVal(o); o.confidence = c==null ? "" : c; } return o; }
 // the first roadmap keeps the original paths ("items", "milestones", "gantt.items"), others live under rm/<id>/
 const lsKey = (k, rm) => { rm = rm || S.rm; return rm===MAIN ? "gantt."+k : "gantt."+k+"."+rm; };
 const colPath = (name, rm) => { rm = rm || S.rm; return rm===MAIN ? name : `rm/${rm}/${name}`; };
@@ -625,6 +650,7 @@ function openEditor(id, draft){
       <div class="f2"><div class="f"><label for="ed-status">Статус</label><select id="ed-status">${STATUSES.map(([k,l])=>`<option value="${k}"${(it.status||"backlog")===k?" selected":""}>${l}</option>`).join("")}</select></div>
         <div class="f"><label for="ed-owner">Ответственный</label><input id="ed-owner" value="${esc(it.owner)}" placeholder="Имя"></div></div>
       <div class="f"><span class="lb">Цвет полосы</span><div class="sw" id="ed-color" role="radiogroup" aria-label="Цвет полосы">${swatches(colorOk(it.color)?it.color:"", "data-color")}</div>${TOP(it.type)?`<div class="hint">Цвет применится ко всем стори, этапам и задачам внутри, у которых цвет стоит на «Авто».</div>`:""}</div>
+      ${TOP(it.type)?(()=>{ const c = confVal(it); return `<div class="f"><span class="lb">Уверенность (confidence score)</span><div class="rng"><input type="range" id="ed-conf" min="0" max="100" step="5" value="${c==null?50:c}" data-set="${c==null?0:1}" aria-label="Уверенность"><output id="ed-cv">${c==null?"—":c+"%"}</output><button type="button" class="btn ro-hide" id="ed-conf-clr">Сбросить</button></div><div class="hint">Насколько верим, что ${it.type==="folder"?"всё в папке":"эпик"} получится в срок и с нужным результатом. От 70% — зелёный, 40–65% — жёлтый, ниже — красный.</div></div>`; })():""}
       ${derived?"":`<div class="f"><span class="lb">Прогресс</span><div class="rng"><input type="range" id="ed-progress" min="0" max="100" step="5" value="${+it.progress||0}" aria-label="Прогресс"><output id="ed-pv">${+it.progress||0}%</output></div></div>`}
       <div class="f"><label for="ed-link">Ссылка на задачу</label><div class="linkrow"><input id="ed-link" value="${esc(it.link)}" placeholder="https://hilt.viewapp.io/browse/VA-…">${it.link && /^https?:\/\//.test(it.link)?`<a href="${esc(it.link)}" target="_blank" rel="noopener">Открыть</a>`:""}</div></div>
       <div class="f"><label for="ed-notes">Описание</label><textarea id="ed-notes" rows="7">${esc(it.notes)}</textarea></div>
@@ -638,6 +664,7 @@ function openEditor(id, draft){
   ed.hidden = false; $("scrim").hidden = false;
   if(S.ro) ed.querySelectorAll("input,select,textarea,.sw button,.seg button").forEach(x=>x.disabled = true);
   const pr = $("ed-progress"); if(pr) pr.addEventListener("input", ()=>$("ed-pv").textContent = pr.value+"%");
+  const cfIn = $("ed-conf"); if(cfIn){ const setCf = ()=>{ cfIn.dataset.set = "1"; $("ed-cv").textContent = cfIn.value+"%"; }; cfIn.addEventListener("input", setCf); cfIn.addEventListener("change", setCf); $("ed-conf-clr").addEventListener("click", ()=>{ cfIn.dataset.set = "0"; $("ed-cv").textContent = "—"; }); }
   const sw = $("ed-color"); if(sw) sw.addEventListener("click", ev=>{ const b = ev.target.closest("[data-color]"); if(!b) return; sw.querySelectorAll("[data-color]").forEach(x=>x.setAttribute("aria-pressed", String(x===b))); });
   const lg = $("ed-label"); if(lg) lg.addEventListener("click", ev=>{ const b = ev.target.closest("[data-label]"); if(!b) return; lg.querySelectorAll("[data-label]").forEach(x=>{ const on = x===b; x.setAttribute("aria-pressed", String(on)); x.setAttribute("aria-checked", String(on)); }); ed.querySelector(".kindline .kind").textContent = b.textContent; });
   $("edForm").addEventListener("submit", onSave);
@@ -661,9 +688,10 @@ async function onSave(e){
     it.start = ds(s); it.end = ds(en);
   }
   const pr = $("ed-progress"); if(pr) it.progress = +pr.value;
+  const cfi = $("ed-conf"); if(cfi) it.confidence = cfi.dataset.set==="1" ? +cfi.value : "";
   if(it.status==="done" && pr && !hasKids(it.id)) it.progress = 100;
   const isNew = !!S.draft;
-  if(isNew && it.parent) S.collapsed.delete(it.parent);
+  if(isNew && it.parent){ S.open.add(it.parent); ancestors(it.parent).forEach(a=>S.open.add(a)); saveOpen(); }
   closeEditor();
   await persist([it]); render();
   if(isNew){ const kl = kindOf(it); toast(`${kl} «${it.title}» — добавлено`); }
@@ -681,7 +709,7 @@ document.addEventListener("click", e=>{
   if(b.dataset.zoom){ const mid = centerDay(); const z = +b.dataset.zoom; S.dw = z===0 ? SCALES[S.scale] : Math.min(80, Math.max(1.5, S.dw*(z>0?1.25:0.8))); ls("gantt.dw", String(S.dw)); render(); scrollToDay(mid); return; }
   const row = b.closest(".row"); const id = row && row.dataset.id;
   switch(b.dataset.act){
-    case "toggle": S.collapsed.has(id) ? S.collapsed.delete(id) : S.collapsed.add(id); ls("gantt.collapsed", JSON.stringify([...S.collapsed])); render(); break;
+    case "toggle": S.open.has(id) ? S.open.delete(id) : S.open.add(id); saveOpen(); render(); break;
     case "edit": openEditor(id); break;
     case "pick": pick(id, e.shiftKey); break;
     case "add": { const it = S.items.get(id); if(it && CHILD[it.type]) newItem(CHILD[it.type], id); break; }
@@ -700,22 +728,48 @@ document.addEventListener("keydown", e=>{ if(e.key==="Escape" && !$("ed").hidden
 $("b-epic").addEventListener("click", ()=>newItem("epic"));
 $("b-folder").addEventListener("click", ()=>newItem("folder"));
 $("b-today").addEventListener("click", ()=>scrollToToday(true));
-$("b-fold").addEventListener("click", ()=>{
-  const parents = [...S.items.values()].filter(i=>hasKids(i.id));
-  const allFolded = parents.every(p=>S.collapsed.has(p.id));
-  S.collapsed.clear(); if(!allFolded) parents.forEach(p=>S.collapsed.add(p.id));
-  $("b-fold").textContent = allFolded ? "Свернуть всё" : "Развернуть всё";
-  ls("gantt.collapsed", JSON.stringify([...S.collapsed])); render();
-});
+$("b-collapse").addEventListener("click", ()=>{ S.open.clear(); saveOpen(); render(); });
+$("b-expand").addEventListener("click", ()=>{ S.items.forEach(i=>{ if(hasKids(i.id)) S.open.add(i.id); }); saveOpen(); render(); });
 function centerDay(){ const R = S.range; if(!R) return todayN(); const lw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--left-w"))||360; return R.lo + (scroller.scrollLeft + (scroller.clientWidth-lw)/2)/S.dw; }
 function scrollToDay(n){ const R = S.range; const lw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--left-w"))||360; scroller.scrollLeft = Math.max(0, (n-R.lo)*S.dw - (scroller.clientWidth-lw)/2); }
 
 /* export / import */
-$("b-export").addEventListener("click", async ()=>{
+async function exportJson(){
   const data = JSON.stringify({exported:new Date().toISOString(), roadmap:rmTitle(), items:[...S.items.values()], milestones:[...S.ms.values()]}, null, 2);
   const name = `${(rmTitle().toLowerCase().replace(/[^a-zа-яё0-9]+/gi,"-").replace(/^-+|-+$/g,"")||"roadmap")}-${ds(todayN())}.json`;
   if(S.downloads){ try{ await S.downloads.save({filename:name, data}); return; }catch(e){ if(e && e.code==="declined") return; } }
   try{ await navigator.clipboard.writeText(data); toast("JSON плана скопирован в буфер обмена"); }catch(e){ toast("Скачивание недоступно в этом окне. Откройте страницу на claude.ai."); }
+}
+// static, self-contained page of the roadmap that is open now: everything expanded, no scripts beyond scrolling to today
+async function exportHtml(){
+  const keepC = S.open, keepS = S.sel, keepE = S.editId, keepClip = S.clip;
+  S.open = new Set(S.items.keys()); S.sel = new Set(); S.editId = null; S.clip = [];
+  render();
+  const boardHtml = board.outerHTML, legendHtml = $("legend").outerHTML;
+  const R = S.range, sl = Math.max(0, Math.round((todayN()-R.lo)*S.dw - 7*S.dw));
+  S.open = keepC; S.sel = keepS; S.editId = keepE; S.clip = keepClip; render();
+  const css = [...document.querySelectorAll("style")].map(s=>s.textContent).join("\n");
+  const fonts = [...document.querySelectorAll('link[rel="stylesheet"]')].map(l=>`<link rel="stylesheet" href="${esc(l.href)}">`).join("");
+  const title = rmTitle();
+  const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>${fonts}<style>${css}
+:root{--left-w:${curLeftW()}px}
+.add,.pick,.split,.ms-add,.bar .h{display:none!important}
+.caret,.name,.bar,.msf,.ms-row{cursor:default!important}
+.name:hover{color:inherit}
+</style></head><body><header class="top"><div class="brand"><h1>${esc(title)}</h1><small>Снимок на ${esc(fmtSnapDate(ds(todayN())))} · только просмотр</small></div></header>${legendHtml}<div class="scroller" id="scroller">${boardHtml}</div><script>document.getElementById("scroller").scrollLeft=${sl};<\/script></body></html>`;
+  const name = `${(title.toLowerCase().replace(/[^a-zа-яё0-9]+/gi,"-").replace(/^-+|-+$/g,"")||"roadmap")}-${ds(todayN())}.html`;
+  if(S.downloads){ try{ await S.downloads.save({filename:name, data:html}); return; }catch(e){ if(e && e.code==="declined") return; } }
+  try{ await navigator.clipboard.writeText(html); toast("HTML роадмапа скопирован в буфер обмена"); }catch(e){ toast("Скачивание недоступно в этом окне. Откройте страницу на claude.ai."); }
+}
+$("b-export").addEventListener("click", e=>{
+  hidePop(); hideRm();
+  const btn = e.currentTarget;
+  menu.innerHTML = `<div class="mh">Экспорт «${esc(rmTitle())}»</div><button type="button" role="menuitem" data-m="exp-html">HTML-страница <kbd>.html</kbd></button><button type="button" role="menuitem" data-m="exp-json">Данные для импорта <kbd>.json</kbd></button>`;
+  menu.hidden = false;
+  const r = btn.getBoundingClientRect();
+  menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 8)) + "px";
+  menu.style.top = (r.bottom + 6) + "px";
+  const first = menu.querySelector("button"); if(first) first.focus({preventScroll:true});
 });
 $("b-import").addEventListener("click", ()=>$("f-import").click());
 $("f-import").addEventListener("change", async e=>{
@@ -763,7 +817,7 @@ board.addEventListener("pointermove", e=>{
     tip.textContent = `${d.group.length} шт. · ${days>0?"+":""}${days} дн.`;
   } else {
     d.bar.style.left = x+"px"; d.bar.style.width = w+"px"; if(d.label) d.label.style.left = (x+w)+"px";
-    tip.textContent = `${short(s)} – ${short(en)} · ${en-s+1} дн.`;
+    tip.textContent = `${shortW(s)} – ${shortW(en)} · ${en-s+1} дн.`;
   } tip.style.left = (e.clientX+12)+"px"; tip.style.top = (e.clientY-34)+"px"; tip.hidden = false;
 });
 async function endDrag(){
@@ -854,7 +908,7 @@ async function pasteInto(targetId, move){
     ok.forEach(({it, f})=>cloneTree(it, target.id, f));
   }
   if(!list.length){ toast(bad.length ? "Сюда нельзя вставить скопированные элементы: в стори можно вкладывать только задачи." : "Нечего вставлять."); return; }
-  S.collapsed.delete(target.id); ls("gantt.collapsed", JSON.stringify([...S.collapsed]));
+  S.open.add(target.id); saveOpen();
   if(move) S.clip = [];
   await persist(list); render();
   const what = move ? "Перенесено" : "Вставлено";
@@ -868,7 +922,7 @@ function armDel(b){
 }
 function deleteSel(){
   const ids = delSet([...S.sel]); const n = ids.length;
-  S.sel.clear(); S.sbColor = false; if(S.editId && ids.includes(S.editId)) closeEditor();
+  S.sel.clear(); S.sbColor = false; S.sbStatus = false; if(S.editId && ids.includes(S.editId)) closeEditor();
   removeItems(ids); toast(`Удалено: ${n}`);
 }
 function colorize(ids, col){
@@ -876,11 +930,17 @@ function colorize(ids, col){
   if(!list.length) return; persist(list).then(render); render();
   toast(col ? `Цвет изменён: ${list.length}` : `Цвет по статусу: ${list.length}`);
 }
+const stChips = (ids, attr) => { const cur = new Set(ids.map(x=>(S.items.get(x)||{}).status||"backlog")); const one = cur.size===1 ? [...cur][0] : null; return STATUSES.map(([k,l])=>`<button type="button" ${attr}="${k}" aria-pressed="${one===k}"><i style="--stc:var(--st-${k})"></i>${l}</button>`).join(""); };
+function setStatus(ids, st){
+  const list = ids.map(x=>S.items.get(x)).filter(Boolean).map(o=>{ const c = Object.assign({}, o, {status:st}); if(st==="done" && !hasKids(o.id)) c.progress = 100; return c; });
+  if(!list.length) return; persist(list).then(render); render();
+  toast(`Статус «${(STATUSES.find(s=>s[0]===st)||[,st])[1]}»: ${list.length}`);
+}
 function renderSelbar(){
   pruneSel();
   const bar = $("selbar");
   if(S.sel.size){
-    bar.innerHTML = `<span>Выбрано: ${S.sel.size}</span>${S.sel.size>1?`<span class="hint2">тяните любую выделенную полосу — сдвинутся все</span>`:""}<button type="button" data-sb="copy">Копировать</button><button type="button" data-sb="color" aria-expanded="${S.sbColor}">Цвет</button><button type="button" class="del" data-sb="del">Удалить</button><button type="button" data-sb="clear">Снять</button>${S.sbColor?`<div class="sw">${swatches("__none","data-sbc")}</div>`:""}`;
+    bar.innerHTML = `<span>Выбрано: ${S.sel.size}</span>${S.sel.size>1?`<span class="hint2">тяните любую выделенную полосу — сдвинутся все</span>`:""}<button type="button" data-sb="copy">Копировать</button><button type="button" data-sb="status" aria-expanded="${S.sbStatus}">Статус</button><button type="button" data-sb="color" aria-expanded="${S.sbColor}">Цвет</button><button type="button" class="del" data-sb="del">Удалить</button><button type="button" data-sb="clear">Снять</button>${S.sbColor?`<div class="sw">${swatches("__none","data-sbc")}</div>`:""}${S.sbStatus?`<div class="sts">${stChips([...S.sel],"data-sbs")}</div>`:""}`;
     bar.hidden = false;
   } else if(S.clip.length){
     bar.innerHTML = `<span>В буфере: ${S.clip.length}</span><span class="hint2">правый клик по эпику → вставить</span><button type="button" data-sb="unclip">Очистить</button>`;
@@ -890,11 +950,14 @@ function renderSelbar(){
 $("selbar").addEventListener("click", e=>{
   const c = e.target.closest("[data-sbc]");
   if(c){ colorize([...S.sel], c.dataset.sbc); S.sbColor = false; return; }
+  const st = e.target.closest("[data-sbs]");
+  if(st){ setStatus([...S.sel], st.dataset.sbs); S.sbStatus = false; return; }
   const b = e.target.closest("[data-sb]"); if(!b) return;
   if(b.dataset.sb==="copy") copySel([...S.sel]);
-  if(b.dataset.sb==="color"){ S.sbColor = !S.sbColor; renderSelbar(); return; }
+  if(b.dataset.sb==="color"){ S.sbColor = !S.sbColor; S.sbStatus = false; renderSelbar(); return; }
+  if(b.dataset.sb==="status"){ S.sbStatus = !S.sbStatus; S.sbColor = false; renderSelbar(); return; }
   if(b.dataset.sb==="del"){ if(!b.classList.contains("armed")){ armDel(b); return; } deleteSel(); return; }
-  if(b.dataset.sb==="clear"){ S.sel.clear(); S.sbColor = false; render(); }
+  if(b.dataset.sb==="clear"){ S.sel.clear(); S.sbColor = false; S.sbStatus = false; render(); }
   if(b.dataset.sb==="unclip"){ S.clip = []; render(); }
 });
 
@@ -927,6 +990,7 @@ board.addEventListener("contextmenu", e=>{
   if(selIds.length){ items.push("<hr>"); if(S.sel.has(it.id)) items.push(`<button type="button" role="menuitem" class="danger-m" data-m="del-sel">Удалить выбранные (${selIds.length})</button>`); items.push(`<button type="button" role="menuitem" data-m="clear">Снять выделение</button>`); }
   const colorTargets = (S.sel.has(it.id) && S.sel.size) ? [...S.sel] : [it.id];
   items.push("<hr>", `<div class="mh">Цвет полосы${colorTargets.length>1?` · ${colorTargets.length} шт.`:""}</div><div class="sw">${swatches(colorTargets.length===1 && colorOk(it.color)?it.color:(colorTargets.length>1?"__none":""), "data-mc")}</div>`);
+  if(!TOP(it.type)) items.push("<hr>", `<div class="mh">Статус${colorTargets.length>1?` · ${colorTargets.length} шт.`:""}</div><div class="sts">${stChips(colorTargets, "data-mst")}</div>`);
   items.push("<hr>", `<button type="button" role="menuitem" data-m="edit">Открыть карточку</button>`);
   menu.innerHTML = `<div class="mh">${esc(kindOf(it))} · ${esc(it.title)}</div>` + items.join("");
   menu.hidden = false;
@@ -940,6 +1004,8 @@ menu.addEventListener("click", e=>{
   const c = e.target.closest("[data-mc]");
   if(c){ const id = menuFor; const ids = (S.sel.has(id) && S.sel.size) ? [...S.sel] : [id]; hideMenu();
     colorize(ids, c.dataset.mc); return; }
+  const stb = e.target.closest("[data-mst]");
+  if(stb){ const id = menuFor; const ids = (S.sel.has(id) && S.sel.size) ? [...S.sel] : [id]; hideMenu(); setStatus(ids, stb.dataset.mst); return; }
   const b = e.target.closest("[data-m]"); if(!b || b.disabled) return;
   if(b.dataset.m==="del-sel" && !b.classList.contains("armed")){ armDel(b); return; }
   const id = menuFor; hideMenu();
@@ -950,6 +1016,8 @@ menu.addEventListener("click", e=>{
     case "move": pasteInto(id, true); break;
     case "clear": S.sel.clear(); render(); break;
     case "del-sel": deleteSel(); break;
+    case "exp-html": exportHtml(); break;
+    case "exp-json": exportJson(); break;
     case "edit": openEditor(id); break;
   }
 });
@@ -1123,7 +1191,7 @@ async function ldEnd(commit){
   const seq = [...sibs.slice(0, idx), ...ok.map(x=>Object.assign({}, x.m, {parent:newParentId, type:x.f.type, label:x.f.label})), ...sibs.slice(idx)];
   const changed = [];
   seq.forEach((it, i)=>{ const ord = (i+1)*10; const orig = S.items.get(it.id); if(moving.has(it.id) || !orig || orig.order!==ord) changed.push(Object.assign({}, it, {order:ord})); });
-  if(T.op==="inside"){ S.collapsed.delete(T.t.id); ls("gantt.collapsed", JSON.stringify([...S.collapsed])); }
+  if(T.op==="inside"){ S.open.add(T.t.id); saveOpen(); }
   changed.forEach(c=>S.items.set(c.id, c)); render();
   await persist(changed);
   if(skipped) toast(`Перенесено: ${ok.length}, пропущено: ${skipped} — не подходят по уровню`);
